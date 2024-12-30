@@ -1,4 +1,3 @@
-# PPO_train
 import os
 import time
 import torch
@@ -12,7 +11,8 @@ import numpy as np
 
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 #device = torch.device('cpu')
-n_nodes = 20  # Problem size
+n_nodes = 20  #Problem size
+
 
 def rollout(model, dataset, batch_size, n_nodes):
     model.eval()
@@ -106,7 +106,6 @@ class TrainPPO:
             save_path = os.path.join(epoch_dir, 'actor.pt')
             torch.save(self.agent.old_polic.state_dict(), save_path)
 
-
 def train():
     class RunBuilder():
         @staticmethod
@@ -128,8 +127,10 @@ def train():
         eps_clip=[0.2],
         timestep=[1],
         ppo_epoch=[3],
-        data_size=[512000],
-        valid_size=[10000]
+        # data_size=[512000],
+        # valid_size=[10000],
+        data_size=[512],
+        valid_size=[10]
     )
     runs = RunBuilder.get_runs(params)
 
@@ -146,6 +147,7 @@ def train():
         trainppo = TrainPPO(n_nodes, False, lr, 2, hidden_node_dim, 1, hidden_edge_dim, epoch, batch_size, conv_laysers,
                             entropy_value, eps_clip, timestep, ppo_epoch)
         trainppo.run_train(data_loder, batch_size, valid_loder)
-
-
 train()
+
+
+

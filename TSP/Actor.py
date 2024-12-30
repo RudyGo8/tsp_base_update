@@ -31,11 +31,21 @@ class GatConv(MessagePassing):
         x = self.fc(x)
         return self.propagate(edge_index, size=size, x=x, edge_attr=edge_attr)
 
+    # def message(self, edge_index_i, x_i, x_j, size_i, edge_attr):
+    #     x = torch.cat([x_i, x_j, edge_attr], dim=-1)
+    #     alpha = self.attn(x)
+    #     alpha = F.leaky_relu(alpha, self.negative_slope)
+    #     alpha = softmax(alpha, edge_index_i, size_i)
+    #     alpha = F.dropout(alpha, p=self.dropout, training=self.training)
+    #
+    #     return x_j * alpha
     def message(self, edge_index_i, x_i, x_j, size_i, edge_attr):
         x = torch.cat([x_i, x_j, edge_attr], dim=-1)
         alpha = self.attn(x)
         alpha = F.leaky_relu(alpha, self.negative_slope)
-        alpha = softmax(alpha, edge_index_i, size_i)
+
+        # 使用 softmax 调整
+        alpha = softmax(alpha, edge_index_i)  # 或者使用 ptr=ptr 版本
         alpha = F.dropout(alpha, p=self.dropout, training=self.training)
 
         return x_j * alpha

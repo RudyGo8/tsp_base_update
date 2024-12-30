@@ -10,3 +10,6 @@ torch-cluster         1.5.2
 torch-scatter         2.0.3
 torch-sparse          0.6.0
 torch-spline-conv  1.2.0
+
+
+1.测试编码器GatConv+ CTRGC 可用
