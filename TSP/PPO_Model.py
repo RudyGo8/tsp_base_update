@@ -65,18 +65,12 @@ class GatConv(MessagePassing):
 
     def update(self, aggr_out):
         return aggr_out
-
-
 """""""以下为图卷积模块"""""""
-
-
 def conv_init(conv):
     if conv.weight is not None:
         nn.init.kaiming_normal_(conv.weight, mode='fan_out')
     if conv.bias is not None:
         nn.init.constant_(conv.bias, 0)
-
-
 class CTRGC(nn.Module):
     def __init__(self, in_channels, out_channels, rel_reduction=8, mid_reduction=1):
         super(CTRGC, self).__init__()
@@ -106,8 +100,6 @@ class CTRGC(nn.Module):
         x1 = torch.einsum('ncuv,nctv->nctu', x1, x3)
         # print(x1.shape)
         return x1
-
-
 class Encoder(nn.Module):
     def __init__(self, input_node_dim, hidden_node_dim, input_edge_dim, hidden_edge_dim, conv_layers=3):
         super(Encoder, self).__init__()
@@ -118,7 +110,6 @@ class Encoder(nn.Module):
         self.fc_edge = nn.Linear(input_edge_dim, hidden_edge_dim)  # 1-16
         self.ctr = CTRGC(128, 128)
         # self.ppa = PPA(input_node_dim, hidden_node_dim)
-
         self.convs1 = nn.ModuleList(
             [GatConv(hidden_node_dim, hidden_node_dim, hidden_edge_dim) for i in range(conv_layers)])
         if INIT:
@@ -128,11 +119,8 @@ class Encoder(nn.Module):
                         nn.init.orthogonal_(p, gain=1)
                 elif 'bias' in name:
                     nn.init.constant_(p, 0)
-
     def forward(self, data):
-
         batch_size = data.num_graphs
-
         x = self.fc_node(data.x)
         x = self.bn(x)
         edge_attr = self.fc_edge(data.edge_attr)
@@ -141,7 +129,6 @@ class Encoder(nn.Module):
             # x = conv(x,data.edge_index)
             x1 = conv(x, data.edge_index, edge_attr)
             x = x + x1
-
         # print(x.shape)
         B, C = x.size()
         # print(B, C)
@@ -159,100 +146,94 @@ class Encoder(nn.Module):
         x = x.reshape((batch_size, -1, self.hidden_node_dim))
 
         return x
+class Attention1(nn.Module):
+    def __init__(self, n_heads, cat, input_dim, hidden_dim):
+        super(Attention1, self).__init__()
 
+        self.n_heads = n_heads
+        self.input_dim = input_dim
+        self.hidden_dim = hidden_dim
+        self.head_dim = self.hidden_dim / self.n_heads
+        self.norm = 1 / math.sqrt(self.head_dim)
 
+        self.w = nn.Linear(input_dim * cat, hidden_dim, bias=False)
+        self.k = nn.Linear(input_dim, hidden_dim, bias=False)
+        self.v = nn.Linear(input_dim, hidden_dim, bias=False)
+        self.fc = nn.Linear(hidden_dim, hidden_dim, bias=False)
+        if INIT:
+            for name, p in self.named_parameters():
+                if 'weight' in name:
+                    if len(p.size()) >= 2:
+                        nn.init.orthogonal_(p, gain=1)
+                elif 'bias' in name:
+                    nn.init.constant_(p, 0)
 
+    def forward(self, state_t, context, mask):
+        '''
+        :param state_t: (batch_size,1,input_dim*3(GATembeding,fist_node,end_node))
+        :param context: （batch_size,n_nodes,input_dim）
+        :param mask: selected nodes  (batch_size,n_nodes)
+        :return:
+        '''
+        batch_size, n_nodes, input_dim = context.size()
+        Q = self.w(state_t).view(batch_size, 1, self.n_heads, -1)
+        K = self.k(context).view(batch_size, n_nodes, self.n_heads, -1)
+        V = self.v(context).view(batch_size, n_nodes, self.n_heads, -1)
+        Q, K, V = Q.transpose(1, 2), K.transpose(1, 2), V.transpose(1, 2)
 
-# class Attention1(nn.Module):
-#     def __init__(self, n_heads, cat, input_dim, hidden_dim):
-#         super(Attention1, self).__init__()
-#
-#         self.n_heads = n_heads
-#         self.input_dim = input_dim
-#         self.hidden_dim = hidden_dim
-#         self.head_dim = self.hidden_dim / self.n_heads
-#         self.norm = 1 / math.sqrt(self.head_dim)
-#
-#         self.w = nn.Linear(input_dim * cat, hidden_dim, bias=False)
-#         self.k = nn.Linear(input_dim, hidden_dim, bias=False)
-#         self.v = nn.Linear(input_dim, hidden_dim, bias=False)
-#         self.fc = nn.Linear(hidden_dim, hidden_dim, bias=False)
-#         if INIT:
-#             for name, p in self.named_parameters():
-#                 if 'weight' in name:
-#                     if len(p.size()) >= 2:
-#                         nn.init.orthogonal_(p, gain=1)
-#                 elif 'bias' in name:
-#                     nn.init.constant_(p, 0)
-#
-#     def forward(self, state_t, context, mask):
-#         '''
-#         :param state_t: (batch_size,1,input_dim*3(GATembeding,fist_node,end_node))
-#         :param context: （batch_size,n_nodes,input_dim）
-#         :param mask: selected nodes  (batch_size,n_nodes)
-#         :return:
-#         '''
-#         batch_size, n_nodes, input_dim = context.size()
-#         Q = self.w(state_t).view(batch_size, 1, self.n_heads, -1)
-#         K = self.k(context).view(batch_size, n_nodes, self.n_heads, -1)
-#         V = self.v(context).view(batch_size, n_nodes, self.n_heads, -1)
-#         Q, K, V = Q.transpose(1, 2), K.transpose(1, 2), V.transpose(1, 2)
-#
-#         compatibility = self.norm * torch.matmul(Q, K.transpose(2,
-#                                                                 3))  # (batch_size,n_heads,1,hidden_dim)*(batch_size,n_heads,hidden_dim,n_nodes)
-#         compatibility = compatibility.squeeze(2)  # (batch_size,n_heads,n_nodes)
-#         mask = mask.unsqueeze(1).expand_as(compatibility)
-#         u_i = compatibility.masked_fill(mask.bool(), float("-inf"))
-#
-#         scores = F.softmax(u_i, dim=-1)  # (batch_size,n_heads,n_nodes)
-#         scores = scores.unsqueeze(2)
-#         out_put = torch.matmul(scores, V)  # (batch_size,n_heads,1,n_nodes )*(batch_size,n_heads,n_nodes,head_dim)
-#         out_put = out_put.squeeze(2).view(batch_size, self.hidden_dim)  # （batch_size,n_heads,hidden_dim）
-#         out_put = self.fc(out_put)
-#
-#         return out_put  # (batch_size,hidden_dim)
-#
-#
-# class ProbAttention(nn.Module):
-#     def __init__(self, n_heads, input_dim, hidden_dim):
-#         super(ProbAttention, self).__init__()
-#         self.n_heads = n_heads
-#         self.input_dim = input_dim
-#         self.hidden_dim = hidden_dim
-#
-#         self.norm = 1 / math.sqrt(hidden_dim)
-#         self.k = nn.Linear(input_dim, hidden_dim, bias=False)
-#         self.mhalayer = Attention1(n_heads, 1, input_dim, hidden_dim)
-#         if INIT:
-#             for name, p in self.named_parameters():
-#                 if 'weight' in name:
-#                     if len(p.size()) >= 2:
-#                         nn.init.orthogonal_(p, gain=1)
-#                 elif 'bias' in name:
-#                     nn.init.constant_(p, 0)
-#
-#     def forward(self, state_t, context, mask):
-#         '''
-#         :param state_t: (batch_size,1,input_dim*3(GATembeding,fist_node,end_node))
-#         :param context: （batch_size,n_nodes,input_dim）
-#         :param mask: selected nodes  (batch_size,n_nodes)
-#         :return:softmax_score
-#         '''
-#         x = self.mhalayer(state_t, context, mask)
-#
-#         batch_size, n_nodes, input_dim = context.size()
-#         Q = x.view(batch_size, 1, -1)
-#         K = self.k(context).view(batch_size, n_nodes, -1)
-#         compatibility = self.norm * torch.matmul(Q, K.transpose(1, 2))  # (batch_size,1,n_nodes)
-#         compatibility = compatibility.squeeze(1)
-#         x = torch.tanh(compatibility)
-#         x = x * 10
-#         x = x.masked_fill(mask.bool(), float("-inf"))
-#
-#         scores = F.softmax(x, dim=-1)
-#
-#         return scores
+        compatibility = self.norm * torch.matmul(Q, K.transpose(2,
+                                                                3))  # (batch_size,n_heads,1,hidden_dim)*(batch_size,n_heads,hidden_dim,n_nodes)
+        compatibility = compatibility.squeeze(2)  # (batch_size,n_heads,n_nodes)
+        mask = mask.unsqueeze(1).expand_as(compatibility)
+        u_i = compatibility.masked_fill(mask.bool(), float("-inf"))
 
+        scores = F.softmax(u_i, dim=-1)  # (batch_size,n_heads,n_nodes)
+        scores = scores.unsqueeze(2)
+        out_put = torch.matmul(scores, V)  # (batch_size,n_heads,1,n_nodes )*(batch_size,n_heads,n_nodes,head_dim)
+        out_put = out_put.squeeze(2).view(batch_size, self.hidden_dim)  # （batch_size,n_heads,hidden_dim）
+        out_put = self.fc(out_put)
+
+        return out_put  # (batch_size,hidden_dim)
+
+class ProbAttention(nn.Module):
+    def __init__(self, n_heads, input_dim, hidden_dim):
+        super(ProbAttention, self).__init__()
+        self.n_heads = n_heads
+        self.input_dim = input_dim
+        self.hidden_dim = hidden_dim
+
+        self.norm = 1 / math.sqrt(hidden_dim)
+        self.k = nn.Linear(input_dim, hidden_dim, bias=False)
+        self.mhalayer = Attention1(n_heads, 1, input_dim, hidden_dim)
+        if INIT:
+            for name, p in self.named_parameters():
+                if 'weight' in name:
+                    if len(p.size()) >= 2:
+                        nn.init.orthogonal_(p, gain=1)
+                elif 'bias' in name:
+                    nn.init.constant_(p, 0)
+
+    def forward(self, state_t, context, mask):
+        '''
+        :param state_t: (batch_size,1,input_dim*3(GATembeding,fist_node,end_node))
+        :param context: （batch_size,n_nodes,input_dim）
+        :param mask: selected nodes  (batch_size,n_nodes)
+        :return:softmax_score
+        '''
+        x = self.mhalayer(state_t, context, mask)
+
+        batch_size, n_nodes, input_dim = context.size()
+        Q = x.view(batch_size, 1, -1)
+        K = self.k(context).view(batch_size, n_nodes, -1)
+        compatibility = self.norm * torch.matmul(Q, K.transpose(1, 2))  # (batch_size,1,n_nodes)
+        compatibility = compatibility.squeeze(1)
+        x = torch.tanh(compatibility)
+        x = x * 10
+        x = x.masked_fill(mask.bool(), float("-inf"))
+
+        scores = F.softmax(x, dim=-1)
+
+        return scores
 
 # class Decoder1(nn.Module):
 #     def __init__(self, input_dim, hidden_dim):
@@ -502,6 +483,9 @@ class Decoder1(nn.Module):
 
             log_p = log_ps.sum(dim=1)
             return actions, log_p, 0, 0
+
+
+
 
 
 class Model(nn.Module):

@@ -127,10 +127,10 @@ def train():
         eps_clip=[0.2],
         timestep=[1],
         ppo_epoch=[3],
-        # data_size=[512000],
-        # valid_size=[10000],
-        data_size=[512],
-        valid_size=[10]
+        data_size=[512000],
+        valid_size=[10000],
+        # data_size=[512],
+        # valid_size=[10]
     )
     runs = RunBuilder.get_runs(params)
 
